@@ -44,7 +44,8 @@ export async function startEta(bus: EventBus): Promise<void> {
   });
 
   // A location with no known order is skipped; the next one gets an ETA.
-  await bus.subscribe('driver-locations', 'eta', async (location) => {
+  await bus.subscribe('driver-locations', 'eta', async (location, _key, delivery) => {
+    if (delivery?.replay) return; // its ETA was published the first time
     const order = ordersByDriver.get(location.driverId);
     if (order) await publishEta(order, location);
   });

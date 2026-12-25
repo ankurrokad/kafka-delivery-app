@@ -21,8 +21,16 @@ export async function startLiveMap(bus: EventBus): Promise<LiveMap> {
   };
 
   await bus.subscribe('order-events', 'live-map', async (event) => {
-    if (event.type === 'OrderAssigned') activeOrders.set(event.orderId, [event]);
-    else if (event.type === 'OrderPickedUp') activeOrders.get(event.orderId)?.push(event);
+    if (event.type === 'OrderAssigned') {
+      // A driver carries one order. Drop an earlier one that never finished, such as one abandoned
+      // by a run that could not restore it.
+      for (const [orderId, [first]] of activeOrders) {
+        if (first?.type === 'OrderAssigned' && first.driverId === event.driverId) {
+          activeOrders.delete(orderId);
+        }
+      }
+      activeOrders.set(event.orderId, [event]);
+    } else if (event.type === 'OrderPickedUp') activeOrders.get(event.orderId)?.push(event);
     else activeOrders.delete(event.orderId);
     broadcast(event);
   });

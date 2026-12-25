@@ -49,10 +49,15 @@ function moveTowards(from: LatLng, to: LatLng, meters: number): LatLng {
 
 const samePoint = (a: LatLng, b: LatLng) => a.lat === b.lat && a.lng === b.lng;
 
-export function startSimulator(
+/**
+ * Listens for the drivers' earlier events, so that a replaying bus restores where each one was.
+ * Call the returned function after bus.start() to set them moving; it returns a function that stops
+ * them.
+ */
+export async function createSimulator(
   bus: EventBus,
   { driverCount, tickMs }: { driverCount: number; tickMs: number },
-): () => void {
+): Promise<() => () => void> {
   const drivers: Driver[] = Array.from({ length: driverCount }, (_, index) => {
     const position = randomPointAnywhere();
     return {
@@ -81,7 +86,7 @@ export function startSimulator(
     const { driverId, restaurant, customer, speedKmh } = driver;
     await bus.publish(
       'order-events',
-      orderId,
+      driverId, // one driver's orders stay in one partition, in order
       createEvent('OrderAssigned', { orderId, driverId, restaurant, customer, speedKmh }),
     );
   }
@@ -105,10 +110,10 @@ export function startSimulator(
 
     if (!driver.pickedUp) {
       driver.pickedUp = true;
-      await bus.publish('order-events', orderId, createEvent('OrderPickedUp', { orderId, driverId }));
+      await bus.publish('order-events', driverId, createEvent('OrderPickedUp', { orderId, driverId }));
     } else {
       driver.orderId = undefined; // the next tick assigns a new order
-      await bus.publish('order-events', orderId, createEvent('OrderDelivered', { orderId, driverId }));
+      await bus.publish('order-events', driverId, createEvent('OrderDelivered', { orderId, driverId }));
     }
   }
 
@@ -118,7 +123,31 @@ export function startSimulator(
     }
   };
 
-  tick();
-  const timer = setInterval(tick, tickMs);
-  return () => clearInterval(timer);
+  const driversById = new Map(drivers.map((driver) => [driver.driverId, driver]));
+  let moving = false;
+
+  // Once moving, the drivers here are the source of truth and their own events are ignored.
+  await bus.subscribe('order-events', 'simulator', async (event) => {
+    const driver = driversById.get(event.driverId);
+    if (moving || !driver) return;
+    if (event.type === 'OrderAssigned') {
+      const { orderId, restaurant, customer, speedKmh } = event;
+      Object.assign(driver, { orderId, restaurant, customer, speedKmh, pickedUp: false });
+    } else if (driver.orderId === event.orderId) {
+      if (event.type === 'OrderPickedUp') driver.pickedUp = true;
+      else driver.orderId = undefined;
+    }
+  });
+
+  await bus.subscribe('driver-locations', 'simulator', async ({ driverId, lat, lng }) => {
+    const driver = driversById.get(driverId);
+    if (!moving && driver) driver.position = { lat, lng };
+  });
+
+  return () => {
+    moving = true;
+    tick();
+    const timer = setInterval(tick, tickMs);
+    return () => clearInterval(timer);
+  };
 }

@@ -33,12 +33,12 @@ changes; a restart clears all orders and routes, and open pages reconnect on the
 | `BUS` | `kafka` | `kafka`, or `memory` to run without Docker |
 | `KAFKA_BROKER` | `localhost:9092` | Kafka address |
 | `PORT` | `3000` | HTTP port |
-| `DRIVER_COUNT` | `6` | Number of simulated drivers |
+| `DRIVER_COUNT` | `60` | Number of simulated drivers |
 | `TICK_MS` | `2000` | How often drivers move and report, in milliseconds |
 
 ```sh
-DRIVER_COUNT=50 npm run dev                 # macOS, Linux
-$env:DRIVER_COUNT = '50'; npm run dev       # Windows PowerShell
+DRIVER_COUNT=10 npm run dev                 # macOS, Linux
+$env:DRIVER_COUNT = '10'; npm run dev       # Windows PowerShell
 ```
 
 Drivers travel in straight lines. The customer is 0.6 to 40 km from the restaurant, and each order gets
@@ -75,7 +75,7 @@ flowchart LR
 | Topic | Key | Events |
 |---|---|---|
 | `driver-locations` | `driverId` | `DriverLocation` |
-| `order-events` | `orderId` | `OrderAssigned`, `OrderPickedUp`, `OrderDelivered` |
+| `order-events` | `driverId` | `OrderAssigned`, `OrderPickedUp`, `OrderDelivered` |
 | `notifications` | `orderId` | `EtaUpdated`, `DriverNearby` |
 
 Every event has `eventId`, `type` and `occurredAt` (ISO 8601). The full shapes are in
@@ -84,8 +84,9 @@ Every event has `eventId`, `type` and `occurredAt` (ISO 8601). The full shapes a
 ### Bus rules
 
 The [Kafka bus](src/bus/kafka-bus.ts) runs one consumer group per service. Events stay in Kafka, and
-a restarted service resumes from its group's saved offsets. A new group reads each topic from the
-beginning. Ordering holds within a partition only, and an event can be delivered more than once.
+on start every group replays each topic from the
+beginning to rebuild its state. Events before the group's saved offset are marked as replayed, so
+that nothing is published twice. Ordering holds within a partition only, and an event can be delivered more than once.
 
 The [in-memory bus](src/bus/in-memory-bus.ts) follows these rules:
 
@@ -134,10 +135,10 @@ Deliveries cover the Greater Toronto Area, on land only. To change the area, edi
 ## Known gaps
 
 - **Redelivery.** Geofence can notify twice, and History can store duplicate points.
-- **Restarts.** All service state is in memory, but saved offsets mean old events are not read again,
-  so a restarted app has forgotten the orders from before.
-- **Ordering.** Order events are keyed by `orderId`, so two orders of one driver can arrive out of
-  order. ETA and Geofence assume they do not.
+- **Restarts.** State is rebuilt by replaying every topic from the beginning, so startup gets slower
+  as the topics grow.
+- **Ordering.** Nothing orders one topic against another, so a location can arrive before the order
+  it belongs to.
 - **Scaling.** With several instances of a service, a driver's locations and that driver's order
   events may reach different instances.
 
