@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { inArea, randomPointAnywhere } from '../area.js';
 import type { EventBus } from '../bus/types.js';
 import { createEvent } from '../events/create.js';
 import type { LatLng } from '../events/types.js';
 import { distanceMeters, SPEED_METERS_PER_SECOND } from '../geo.js';
-
-/** Downtown Toronto. To move the demo, change this and the starting view in public/map.js. */
-const CENTER: LatLng = { lat: 43.66, lng: -79.385 };
 
 interface Driver {
   driverId: string;
@@ -29,6 +27,15 @@ function randomPoint(from: LatLng, minMeters: number, maxMeters: number): LatLng
   };
 }
 
+/** Like randomPoint, but never outside the delivery area. `from` must be inside it. */
+function randomPointInArea(from: LatLng, minMeters: number, maxMeters: number): LatLng {
+  let point = randomPoint(from, minMeters, maxMeters);
+  while (!inArea(point)) {
+    point = randomPoint(from, minMeters, maxMeters);
+  }
+  return point;
+}
+
 function moveTowards(from: LatLng, to: LatLng, meters: number): LatLng {
   const total = distanceMeters(from, to);
   if (total <= meters) return { ...to };
@@ -46,7 +53,7 @@ export function startSimulator(
   { driverCount, tickMs }: { driverCount: number; tickMs: number },
 ): () => void {
   const drivers: Driver[] = Array.from({ length: driverCount }, (_, index) => {
-    const position = randomPoint(CENTER, 0, 1500);
+    const position = randomPointAnywhere();
     return {
       driverId: `driver-${index + 1}`,
       position,
@@ -62,8 +69,8 @@ export function startSimulator(
   async function assignOrder(driver: Driver) {
     const orderId = `order-${randomUUID().slice(0, 8)}`;
     driver.orderId = orderId;
-    driver.restaurant = randomPoint(driver.position, 200, 500);
-    driver.customer = randomPoint(driver.restaurant, 600, 1200);
+    driver.restaurant = randomPointInArea(driver.position, 200, 500);
+    driver.customer = randomPointInArea(driver.restaurant, 600, 1200);
     driver.pickedUp = false;
     const { driverId, restaurant, customer } = driver;
     await bus.publish(
