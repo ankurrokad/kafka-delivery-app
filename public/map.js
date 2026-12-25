@@ -1,5 +1,8 @@
 /* global L */
-const map = L.map('map', { zoomControl: false }).setView([43.66, -79.385], 15);
+const map = L.map('map', { zoomControl: false }).fitBounds([
+  [43.33, -80.1],
+  [44.13, -78.69],
+]); // the whole delivery area
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Vector basemap drawn by MapLibre inside the Leaflet map. No API key needed.
 L.maplibreGL({

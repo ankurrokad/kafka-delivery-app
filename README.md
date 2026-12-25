@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/ankurrokad/kafka-delivery-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ankurrokad/kafka-delivery-app/actions/workflows/ci.yml)
 
-A live delivery tracking demo, built to learn Kafka. Simulated drivers pick up orders in downtown
-Toronto and deliver them, while a map shows their positions, ETAs and "nearby" messages.
+A live delivery tracking demo, built to learn Kafka. Simulated drivers pick up orders across
+the Greater Toronto Area and deliver them, while a map shows their positions, ETAs and "nearby" messages.
 
 This is **step 1**: everything runs in one Node.js process, and the services talk only through an
 in-memory event bus. Kafka is not used yet. In step 2 the bus is replaced by Kafka.
@@ -29,7 +29,7 @@ internet access to load the basemap. Press `Ctrl+C` to stop.
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
-| `DRIVER_COUNT` | `5` | Number of simulated drivers |
+| `DRIVER_COUNT` | `250` | Number of simulated drivers |
 | `TICK_MS` | `2000` | How often drivers move and report, in milliseconds |
 
 ```sh
@@ -111,6 +111,7 @@ src/
   bus/        EventBus interface and in-memory implementation
   events/     event types and factory
   services/   simulator, live-map, eta, geofence, history
+  area.ts     outline of the delivery area
   geo.ts      distance and speed
   server.ts   HTTP and WebSocket
   main.ts     wiring
@@ -118,9 +119,8 @@ public/       map page (plain HTML, CSS and JavaScript)
 test/
 ```
 
-To move the demo to another city, change `CENTER` in
-[`src/services/simulator.ts`](src/services/simulator.ts) and the starting view in
-[`public/map.js`](public/map.js).
+Deliveries cover the Greater Toronto Area, on land only. To change the area, edit the outline in
+[`src/area.ts`](src/area.ts) and the starting view in [`public/map.js`](public/map.js).
 
 ## Step 2: Kafka
 
