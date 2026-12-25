@@ -1,0 +1,142 @@
+# Kafka delivery app
+
+[![CI](https://github.com/ankurrokad/kafka-delivery-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ankurrokad/kafka-delivery-app/actions/workflows/ci.yml)
+
+A live delivery tracking demo, built to learn Kafka. Simulated drivers pick up orders in downtown
+Toronto and deliver them, while a map shows their positions, ETAs and "nearby" messages.
+
+This is **step 1**: everything runs in one Node.js process, and the services talk only through an
+in-memory event bus. Kafka is not used yet. In step 2 the bus is replaced by Kafka.
+
+![Map with drivers, restaurants, customers and a list of active deliveries](docs/screenshot.jpg)
+
+## Quick start
+
+Requires [Node.js](https://nodejs.org) 24.
+
+```sh
+git clone https://github.com/ankurrokad/kafka-delivery-app.git
+cd kafka-delivery-app
+npm install
+npm run dev
+```
+
+Open <http://localhost:3000>. The server listens on `127.0.0.1` only, and the browser needs
+internet access to load the basemap. Press `Ctrl+C` to stop.
+
+### Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | HTTP port |
+| `DRIVER_COUNT` | `5` | Number of simulated drivers |
+| `TICK_MS` | `2000` | How often drivers move and report, in milliseconds |
+
+```sh
+DRIVER_COUNT=10 npm run dev                 # macOS, Linux
+$env:DRIVER_COUNT = '10'; npm run dev       # Windows PowerShell
+```
+
+Drivers travel in straight lines at 25 km/h, the speed the ETA assumes, so one delivery takes a
+few minutes.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  sim[Simulator] -->|driver-locations<br/>order-events| bus((Event bus))
+  bus --> eta[ETA]
+  bus --> geo[Geofence]
+  bus --> hist[History]
+  bus --> live[Live map]
+  eta -->|notifications| bus
+  geo -->|notifications| bus
+  live -->|WebSocket| browser[Browser]
+  hist -->|HTTP| browser
+```
+
+`src/main.ts` creates the bus and passes it to each service. Services never import each other.
+
+| Service | Reads | Does |
+|---|---|---|
+| Simulator | nothing | Creates orders, moves drivers, publishes order events and locations |
+| Live map | all three topics | Forwards events to browsers |
+| ETA | locations, order events | Publishes `EtaUpdated`: straight-line distance (via the restaurant before pickup) at 25 km/h |
+| Geofence | locations, order events | Publishes `DriverNearby` once per order, after pickup, within 500 m of the customer |
+| History | locations, order events | Keeps each order's route |
+
+### Topics
+
+| Topic | Key | Events |
+|---|---|---|
+| `driver-locations` | `driverId` | `DriverLocation` |
+| `order-events` | `orderId` | `OrderAssigned`, `OrderPickedUp`, `OrderDelivered` |
+| `notifications` | `orderId` | `EtaUpdated`, `DriverNearby` |
+
+Every event has `eventId`, `type` and `occurredAt` (ISO 8601). The full shapes are in
+[`src/events/types.ts`](src/events/types.ts).
+
+### Bus rules
+
+The [in-memory bus](src/bus/in-memory-bus.ts) follows these rules:
+
+- Every group subscribed to a topic receives each event.
+- A group can have one handler per topic.
+- For each topic, a group handles one event at a time, in publish order.
+- `publish` does not wait for handlers.
+- A failing handler is logged and the group moves on. Other groups are unaffected.
+- Events are copied through JSON, so services never share objects.
+- Nothing is persisted or replayed.
+- `close` refuses new publishes and waits for queued events.
+
+## HTTP API
+
+| Route | Returns |
+|---|---|
+| `GET /` | The map page |
+| `GET /ws` | WebSocket stream of events as JSON. On connect, the state of active orders is sent first. |
+| `GET /orders/:orderId/route` | `{ "orderId": "...", "points": [{ "lat", "lng", "occurredAt" }] }`, or `404` for an unknown order |
+
+Order ids are shown on the order cards.
+
+## Development
+
+```sh
+npm test            # bus rules, geofence, ETA and history
+npm run typecheck
+```
+
+```
+src/
+  bus/        EventBus interface and in-memory implementation
+  events/     event types and factory
+  services/   simulator, live-map, eta, geofence, history
+  geo.ts      distance and speed
+  server.ts   HTTP and WebSocket
+  main.ts     wiring
+public/       map page (plain HTML, CSS and JavaScript)
+test/
+```
+
+To move the demo to another city, change `CENTER` in
+[`src/services/simulator.ts`](src/services/simulator.ts) and the starting view in
+[`public/map.js`](public/map.js).
+
+## Step 2: Kafka
+
+The main changes should be a Kafka implementation of `EventBus` in `src/bus/` and the wiring in
+`src/main.ts`. Kafka behaves differently in ways some services will have to handle:
+
+- **Redelivery.** Geofence must remember which orders it has notified, or it can notify twice.
+  History would store duplicate points.
+- **Restarts.** All service state is in memory, so it must be rebuilt by replay or stored.
+- **Ordering.** Kafka orders events within a partition only. Order events are keyed by `orderId`,
+  so two orders of one driver can arrive out of order. ETA and Geofence assume they do not.
+- **Scaling.** With several instances of a service, a driver's locations and that driver's order
+  events may reach different instances.
+
+## Credits
+
+Map display by [Leaflet](https://leafletjs.com) and [MapLibre GL](https://maplibre.org), tiles by
+[OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org), map data from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
