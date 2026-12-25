@@ -17,7 +17,7 @@ function positiveInteger(name: string, fallback: number): number {
 }
 
 const port = positiveInteger('PORT', 3000);
-const driverCount = positiveInteger('DRIVER_COUNT', 250);
+const driverCount = positiveInteger('DRIVER_COUNT', 6);
 const tickMs = positiveInteger('TICK_MS', 2000);
 
 const bus = new InMemoryBus();

@@ -22,19 +22,20 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. The server listens on `127.0.0.1` only, and the browser needs
-internet access to load the basemap. Press `Ctrl+C` to stop.
+internet access to load the basemap. Press `Ctrl+C` to stop. `npm run dev` uses nodemon to restart the server when a file in `src/`
+changes; a restart clears all orders and routes, and open pages reconnect on their own.
 
 ### Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | HTTP port |
-| `DRIVER_COUNT` | `250` | Number of simulated drivers |
+| `DRIVER_COUNT` | `6` | Number of simulated drivers |
 | `TICK_MS` | `2000` | How often drivers move and report, in milliseconds |
 
 ```sh
-DRIVER_COUNT=10 npm run dev                 # macOS, Linux
-$env:DRIVER_COUNT = '10'; npm run dev       # Windows PowerShell
+DRIVER_COUNT=50 npm run dev                 # macOS, Linux
+$env:DRIVER_COUNT = '50'; npm run dev       # Windows PowerShell
 ```
 
 Drivers travel in straight lines at 25 km/h, the speed the ETA assumes, so one delivery takes a
