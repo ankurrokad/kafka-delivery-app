@@ -45,6 +45,8 @@ export class InMemoryBus implements EventBus {
     this.topics.set(topic, groups);
   }
 
+  async start(): Promise<void> {}
+
   async close(): Promise<void> {
     this.closed = true;
     const subscriptions = [...this.topics.values()].flatMap((groups) => [...groups.values()]);

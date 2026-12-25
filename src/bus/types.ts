@@ -9,5 +9,6 @@ export interface EventBus {
     group: string,
     handler: (event: Events[T], key: string) => Promise<void>,
   ): Promise<void>;
+  start(): Promise<void>;
   close(): Promise<void>;
 }

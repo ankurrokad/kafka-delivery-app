@@ -1,4 +1,6 @@
 import { InMemoryBus } from './bus/in-memory-bus.js';
+import { KafkaBus } from './bus/kafka-bus.js';
+import type { EventBus } from './bus/types.js';
 import { buildServer } from './server.js';
 import { startEta } from './services/eta.js';
 import { startGeofence } from './services/geofence.js';
@@ -16,17 +18,25 @@ function positiveInteger(name: string, fallback: number): number {
   return value;
 }
 
+function createBus(): EventBus {
+  const kind = process.env.BUS || 'kafka';
+  if (kind === 'kafka') return new KafkaBus(process.env.KAFKA_BROKER || undefined);
+  if (kind === 'memory') return new InMemoryBus();
+  throw new Error(`BUS must be "kafka" or "memory", got "${kind}"`);
+}
+
 const port = positiveInteger('PORT', 3000);
 const driverCount = positiveInteger('DRIVER_COUNT', 6);
 const tickMs = positiveInteger('TICK_MS', 2000);
 
-const bus = new InMemoryBus();
+const bus = createBus();
 
 // Subscribers first, so that nothing the simulator publishes is missed.
 const liveMap = await startLiveMap(bus);
 const history = await startHistory(bus);
 await startEta(bus);
 await startGeofence(bus);
+await bus.start();
 
 const app = await buildServer({ liveMap, history });
 await app.listen({ port, host: '127.0.0.1' });

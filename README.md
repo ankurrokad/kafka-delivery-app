@@ -5,19 +5,20 @@
 A live delivery tracking demo, built to learn Kafka. Simulated drivers pick up orders across
 the Greater Toronto Area and deliver them, while a map shows their positions, ETAs and "nearby" messages.
 
-This is **step 1**: everything runs in one Node.js process, and the services talk only through an
-in-memory event bus. Kafka is not used yet. In step 2 the bus is replaced by Kafka.
+This is **step 2**: the services talk through Kafka. They still run in one Node.js process.
 
 ![Map with drivers, restaurants, customers and a list of active deliveries](docs/screenshot.jpg)
 
 ## Quick start
 
-Requires [Node.js](https://nodejs.org) 24.
+Requires [Node.js](https://nodejs.org) 24 and [Docker](https://www.docker.com) with Compose.
 
 ```sh
 git clone https://github.com/ankurrokad/kafka-delivery-app.git
 cd kafka-delivery-app
 npm install
+docker compose up -d    # Kafka, and a web UI on http://localhost:8080
+npm run topics          # once, to create the topics
 npm run dev
 ```
 
@@ -29,6 +30,8 @@ changes; a restart clears all orders and routes, and open pages reconnect on the
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `BUS` | `kafka` | `kafka`, or `memory` to run without Docker |
+| `KAFKA_BROKER` | `localhost:9092` | Kafka address |
 | `PORT` | `3000` | HTTP port |
 | `DRIVER_COUNT` | `6` | Number of simulated drivers |
 | `TICK_MS` | `2000` | How often drivers move and report, in milliseconds |
@@ -79,6 +82,10 @@ Every event has `eventId`, `type` and `occurredAt` (ISO 8601). The full shapes a
 
 ### Bus rules
 
+The [Kafka bus](src/bus/kafka-bus.ts) runs one consumer group per service. Events stay in Kafka, and
+a restarted service resumes from its group's saved offsets. A new group reads each topic from the
+beginning. Ordering holds within a partition only, and an event can be delivered more than once.
+
 The [in-memory bus](src/bus/in-memory-bus.ts) follows these rules:
 
 - Every group subscribed to a topic receives each event.
@@ -123,16 +130,13 @@ test/
 Deliveries cover the Greater Toronto Area, on land only. To change the area, edit the outline in
 [`src/area.ts`](src/area.ts) and the starting view in [`public/map.js`](public/map.js).
 
-## Step 2: Kafka
+## Known gaps
 
-The main changes should be a Kafka implementation of `EventBus` in `src/bus/` and the wiring in
-`src/main.ts`. Kafka behaves differently in ways some services will have to handle:
-
-- **Redelivery.** Geofence must remember which orders it has notified, or it can notify twice.
-  History would store duplicate points.
-- **Restarts.** All service state is in memory, so it must be rebuilt by replay or stored.
-- **Ordering.** Kafka orders events within a partition only. Order events are keyed by `orderId`,
-  so two orders of one driver can arrive out of order. ETA and Geofence assume they do not.
+- **Redelivery.** Geofence can notify twice, and History can store duplicate points.
+- **Restarts.** All service state is in memory, but saved offsets mean old events are not read again,
+  so a restarted app has forgotten the orders from before.
+- **Ordering.** Order events are keyed by `orderId`, so two orders of one driver can arrive out of
+  order. ETA and Geofence assume they do not.
 - **Scaling.** With several instances of a service, a driver's locations and that driver's order
   events may reach different instances.
 
