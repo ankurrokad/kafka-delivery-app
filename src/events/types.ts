@@ -19,6 +19,8 @@ export interface OrderAssigned extends BaseEvent<'OrderAssigned'> {
   driverId: string;
   restaurant: LatLng;
   customer: LatLng;
+  /** The driver's speed for this order. */
+  speedKmh: number;
 }
 
 export interface OrderPickedUp extends BaseEvent<'OrderPickedUp'> {

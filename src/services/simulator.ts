@@ -3,7 +3,7 @@ import { inArea, randomPointAnywhere } from '../area.js';
 import type { EventBus } from '../bus/types.js';
 import { createEvent } from '../events/create.js';
 import type { LatLng } from '../events/types.js';
-import { distanceMeters, SPEED_METERS_PER_SECOND } from '../geo.js';
+import { deliverySeconds, distanceMeters, metersPerSecond } from '../geo.js';
 
 interface Driver {
   driverId: string;
@@ -12,6 +12,7 @@ interface Driver {
   restaurant: LatLng;
   customer: LatLng;
   pickedUp: boolean;
+  speedKmh: number;
 }
 
 /** A random point between minMeters and maxMeters away from `from`. */
@@ -48,10 +49,15 @@ function moveTowards(from: LatLng, to: LatLng, meters: number): LatLng {
 
 const samePoint = (a: LatLng, b: LatLng) => a.lat === b.lat && a.lng === b.lng;
 
-export function startSimulator(
+/**
+ * Listens for the drivers' earlier events, so that a replaying bus restores where each one was.
+ * Call the returned function after bus.start() to set them moving; it returns a function that stops
+ * them.
+ */
+export async function createSimulator(
   bus: EventBus,
   { driverCount, tickMs }: { driverCount: number; tickMs: number },
-): () => void {
+): Promise<() => () => void> {
   const drivers: Driver[] = Array.from({ length: driverCount }, (_, index) => {
     const position = randomPointAnywhere();
     return {
@@ -60,6 +66,7 @@ export function startSimulator(
       restaurant: position,
       customer: position,
       pickedUp: false,
+      speedKmh: 0, // set with each order
     };
   });
 
@@ -70,13 +77,17 @@ export function startSimulator(
     const orderId = `order-${randomUUID().slice(0, 8)}`;
     driver.orderId = orderId;
     driver.restaurant = randomPointInArea(driver.position, 200, 500);
-    driver.customer = randomPointInArea(driver.restaurant, 600, 1200);
+    driver.customer = randomPointInArea(driver.restaurant, 600, 40_000);
     driver.pickedUp = false;
-    const { driverId, restaurant, customer } = driver;
+    const meters =
+      distanceMeters(driver.position, driver.restaurant) +
+      distanceMeters(driver.restaurant, driver.customer);
+    driver.speedKmh = (meters / deliverySeconds(meters)) * 3.6;
+    const { driverId, restaurant, customer, speedKmh } = driver;
     await bus.publish(
       'order-events',
-      orderId,
-      createEvent('OrderAssigned', { orderId, driverId, restaurant, customer }),
+      driverId, // one driver's orders stay in one partition, in order
+      createEvent('OrderAssigned', { orderId, driverId, restaurant, customer, speedKmh }),
     );
   }
 
@@ -92,17 +103,17 @@ export function startSimulator(
     driver.position = moveTowards(
       driver.position,
       target,
-      (SPEED_METERS_PER_SECOND * tickMs) / 1000,
+      (metersPerSecond(driver.speedKmh) * tickMs) / 1000,
     );
     await publishLocation(driver);
     if (!samePoint(driver.position, target)) return;
 
     if (!driver.pickedUp) {
       driver.pickedUp = true;
-      await bus.publish('order-events', orderId, createEvent('OrderPickedUp', { orderId, driverId }));
+      await bus.publish('order-events', driverId, createEvent('OrderPickedUp', { orderId, driverId }));
     } else {
       driver.orderId = undefined; // the next tick assigns a new order
-      await bus.publish('order-events', orderId, createEvent('OrderDelivered', { orderId, driverId }));
+      await bus.publish('order-events', driverId, createEvent('OrderDelivered', { orderId, driverId }));
     }
   }
 
@@ -112,7 +123,31 @@ export function startSimulator(
     }
   };
 
-  tick();
-  const timer = setInterval(tick, tickMs);
-  return () => clearInterval(timer);
+  const driversById = new Map(drivers.map((driver) => [driver.driverId, driver]));
+  let moving = false;
+
+  // Once moving, the drivers here are the source of truth and their own events are ignored.
+  await bus.subscribe('order-events', 'simulator', async (event) => {
+    const driver = driversById.get(event.driverId);
+    if (moving || !driver) return;
+    if (event.type === 'OrderAssigned') {
+      const { orderId, restaurant, customer, speedKmh } = event;
+      Object.assign(driver, { orderId, restaurant, customer, speedKmh, pickedUp: false });
+    } else if (driver.orderId === event.orderId) {
+      if (event.type === 'OrderPickedUp') driver.pickedUp = true;
+      else driver.orderId = undefined;
+    }
+  });
+
+  await bus.subscribe('driver-locations', 'simulator', async ({ driverId, lat, lng }) => {
+    const driver = driversById.get(driverId);
+    if (!moving && driver) driver.position = { lat, lng };
+  });
+
+  return () => {
+    moving = true;
+    tick();
+    const timer = setInterval(tick, tickMs);
+    return () => clearInterval(timer);
+  };
 }

@@ -21,15 +21,15 @@ export async function setup(start: (bus: InMemoryBus) => Promise<unknown>) {
   return {
     notifications,
     async assign() {
-      await bus.publish('order-events', 'o1', createEvent('OrderAssigned', { ...ids, restaurant, customer }));
+      await bus.publish('order-events', 'd1', createEvent('OrderAssigned', { ...ids, restaurant, customer, speedKmh: 25 }));
       await flush();
     },
     async pickUp() {
-      await bus.publish('order-events', 'o1', createEvent('OrderPickedUp', ids));
+      await bus.publish('order-events', 'd1', createEvent('OrderPickedUp', ids));
       await flush();
     },
     async deliver() {
-      await bus.publish('order-events', 'o1', createEvent('OrderDelivered', ids));
+      await bus.publish('order-events', 'd1', createEvent('OrderDelivered', ids));
       await flush();
     },
     async moveTo(position: LatLng) {
