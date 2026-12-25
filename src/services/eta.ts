@@ -1,12 +1,13 @@
 import type { EventBus } from '../bus/types.js';
 import { createEvent } from '../events/create.js';
 import type { DriverLocation, LatLng } from '../events/types.js';
-import { distanceMeters, SPEED_METERS_PER_SECOND } from '../geo.js';
+import { distanceMeters, metersPerSecond } from '../geo.js';
 
 interface ActiveOrder {
   orderId: string;
   restaurant: LatLng;
   customer: LatLng;
+  speedKmh: number;
   pickedUp: boolean;
 }
 
@@ -24,15 +25,15 @@ export async function startEta(bus: EventBus): Promise<void> {
       order.orderId,
       createEvent('EtaUpdated', {
         orderId: order.orderId,
-        etaSeconds: Math.round(meters / SPEED_METERS_PER_SECOND),
+        etaSeconds: Math.round(meters / metersPerSecond(order.speedKmh)),
       }),
     );
   }
 
   await bus.subscribe('order-events', 'eta', async (event) => {
     if (event.type === 'OrderAssigned') {
-      const { orderId, restaurant, customer } = event;
-      ordersByDriver.set(event.driverId, { orderId, restaurant, customer, pickedUp: false });
+      const { orderId, restaurant, customer, speedKmh } = event;
+      ordersByDriver.set(event.driverId, { orderId, restaurant, customer, speedKmh, pickedUp: false });
       return;
     }
 

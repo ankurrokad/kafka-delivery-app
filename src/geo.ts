@@ -13,5 +13,10 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
 }
 
-/** Assumed driving speed: 25 km/h. */
-export const SPEED_METERS_PER_SECOND = 25_000 / 3600;
+/**
+ * How long a simulated delivery should take: 3 minutes for a very short trip, rising with distance
+ * to 6 minutes at 40 km and beyond.
+ */
+export const deliverySeconds = (meters: number) => 180 + 180 * Math.min(meters / 40_000, 1);
+
+export const metersPerSecond = (kmh: number) => (kmh * 1000) / 3600;

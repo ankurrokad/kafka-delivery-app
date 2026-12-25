@@ -43,7 +43,16 @@ export class KafkaBus implements EventBus {
     await this.producer.connect();
     for (const [group, handlers] of this.groups) {
       // fromBeginning applies only to a group with no saved offsets.
-      const consumer = this.kafka.consumer({ kafkaJS: { groupId: group, fromBeginning: true } });
+      // A killed process stays in its group until the session times out, and
+      // until then its replacement gets no partitions. 6 s is the broker's minimum.
+      const consumer = this.kafka.consumer({
+        kafkaJS: {
+          groupId: group,
+          fromBeginning: true,
+          sessionTimeout: 6000,
+          heartbeatInterval: 2000,
+        },
+      });
       await consumer.connect();
       await consumer.subscribe({ topics: [...handlers.keys()] });
       await consumer.run({

@@ -3,7 +3,7 @@ import { inArea, randomPointAnywhere } from '../area.js';
 import type { EventBus } from '../bus/types.js';
 import { createEvent } from '../events/create.js';
 import type { LatLng } from '../events/types.js';
-import { distanceMeters, SPEED_METERS_PER_SECOND } from '../geo.js';
+import { deliverySeconds, distanceMeters, metersPerSecond } from '../geo.js';
 
 interface Driver {
   driverId: string;
@@ -12,6 +12,7 @@ interface Driver {
   restaurant: LatLng;
   customer: LatLng;
   pickedUp: boolean;
+  speedKmh: number;
 }
 
 /** A random point between minMeters and maxMeters away from `from`. */
@@ -60,6 +61,7 @@ export function startSimulator(
       restaurant: position,
       customer: position,
       pickedUp: false,
+      speedKmh: 0, // set with each order
     };
   });
 
@@ -70,13 +72,17 @@ export function startSimulator(
     const orderId = `order-${randomUUID().slice(0, 8)}`;
     driver.orderId = orderId;
     driver.restaurant = randomPointInArea(driver.position, 200, 500);
-    driver.customer = randomPointInArea(driver.restaurant, 600, 1200);
+    driver.customer = randomPointInArea(driver.restaurant, 600, 40_000);
     driver.pickedUp = false;
-    const { driverId, restaurant, customer } = driver;
+    const meters =
+      distanceMeters(driver.position, driver.restaurant) +
+      distanceMeters(driver.restaurant, driver.customer);
+    driver.speedKmh = (meters / deliverySeconds(meters)) * 3.6;
+    const { driverId, restaurant, customer, speedKmh } = driver;
     await bus.publish(
       'order-events',
       orderId,
-      createEvent('OrderAssigned', { orderId, driverId, restaurant, customer }),
+      createEvent('OrderAssigned', { orderId, driverId, restaurant, customer, speedKmh }),
     );
   }
 
@@ -92,7 +98,7 @@ export function startSimulator(
     driver.position = moveTowards(
       driver.position,
       target,
-      (SPEED_METERS_PER_SECOND * tickMs) / 1000,
+      (metersPerSecond(driver.speedKmh) * tickMs) / 1000,
     );
     await publishLocation(driver);
     if (!samePoint(driver.position, target)) return;

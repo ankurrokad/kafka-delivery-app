@@ -41,8 +41,9 @@ DRIVER_COUNT=50 npm run dev                 # macOS, Linux
 $env:DRIVER_COUNT = '50'; npm run dev       # Windows PowerShell
 ```
 
-Drivers travel in straight lines at 25 km/h, the speed the ETA assumes, so one delivery takes a
-few minutes.
+Drivers travel in straight lines. The customer is 0.6 to 40 km from the restaurant, and each order gets
+its own speed so that a delivery takes about 3 to 6 minutes, longer for longer trips. Long trips are
+therefore much faster than real traffic.
 
 ## Architecture
 
@@ -65,7 +66,7 @@ flowchart LR
 |---|---|---|
 | Simulator | nothing | Creates orders, moves drivers, publishes order events and locations |
 | Live map | all three topics | Forwards events to browsers |
-| ETA | locations, order events | Publishes `EtaUpdated`: straight-line distance (via the restaurant before pickup) at 25 km/h |
+| ETA | locations, order events | Publishes `EtaUpdated`: straight-line distance (via the restaurant before pickup) at the order's speed |
 | Geofence | locations, order events | Publishes `DriverNearby` once per order, after pickup, within 500 m of the customer |
 | History | locations, order events | Keeps each order's route |
 
