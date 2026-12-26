@@ -45,6 +45,25 @@ Drivers travel in straight lines. The customer is 0.6 to 40 km from the restaura
 its own speed so that a delivery takes about 3 to 6 minutes, longer for longer trips. Long trips are
 therefore much faster than real traffic.
 
+## Copying events to Postgres
+
+`docker compose up -d` also starts Postgres and [Kafka Connect](https://kafka.apache.org/documentation/#connect).
+After `npm run topics`, register the connector once. In PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Put -Uri http://localhost:8083/connectors/postgres-sink/config -ContentType application/json -InFile connect/postgres-sink.json
+```
+
+Connect then copies `order-events` and `driver-locations` into the `events` table. `notifications` is
+not copied. To check the connector and count the saved events:
+
+```sh
+curl http://localhost:8083/connectors/postgres-sink/status
+docker compose exec postgres psql -U delivery -c "SELECT topic, count(*) FROM events GROUP BY topic"
+```
+
+The `orders` and `driver_locations` views in [`db/init.sql`](db/init.sql) are there for queries.
+
 ## Architecture
 
 ```mermaid

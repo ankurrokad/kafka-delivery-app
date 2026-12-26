@@ -31,5 +31,33 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: local
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
     depends_on:
       - kafka
+
+  # Permanent record of the events. The password is for local development only.
+  postgres:
+    image: postgres:18-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: delivery
+      POSTGRES_PASSWORD: delivery
+      POSTGRES_DB: delivery
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  # Kafka Connect: copies topics into Postgres, using connect/postgres-sink.json
+  connect:
+    build: ./connect
+    ports:
+      - "127.0.0.1:8083:8083"
+    restart: on-failure
+    depends_on:
+      - kafka
+      - postgres
+
+volumes:
+  pgdata:
