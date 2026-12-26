@@ -14,6 +14,11 @@ export interface EventBus {
     group: string,
     handler: (event: Events[T], key: string, delivery?: Delivery) => Promise<void>,
   ): Promise<void>;
+  /**
+   * For a group that keeps state in memory: `reset` clears it whenever the group's partitions are
+   * reassigned, and the bus then replays the new ones to rebuild it.
+   */
+  onReassign(group: string, reset: () => void): void;
   start(): Promise<void>;
   close(): Promise<void>;
 }
