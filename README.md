@@ -45,6 +45,23 @@ Drivers travel in straight lines. The customer is 0.6 to 40 km from the restaura
 its own speed so that a delivery takes about 3 to 6 minutes, longer for longer trips. Long trips are
 therefore much faster than real traffic.
 
+## Running each service on its own
+
+`npm run dev` runs everything in one process. To run the services as separate processes instead, stop
+it and use one terminal for each:
+
+```sh
+npm run dev:simulator
+npm run dev:eta
+npm run dev:geofence
+npm run dev:history    # route API on http://localhost:3001
+npm run dev:web        # the map on http://localhost:3000, which asks history for routes
+```
+
+They need Kafka (`BUS=memory` works only with `npm run dev`). Run one copy of each: the services
+cannot yet share a topic's partitions between copies. Each re-reads its topics on start, so it can
+take a minute or more to report that it is running.
+
 ## Copying events to Postgres
 
 `docker compose up -d` also starts Postgres and [Kafka Connect](https://kafka.apache.org/documentation/#connect).
