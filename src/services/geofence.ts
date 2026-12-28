@@ -40,6 +40,11 @@ export async function startGeofence(bus: EventBus): Promise<void> {
     );
   }
 
+  bus.onReassign('geofence', () => {
+    ordersByDriver.clear();
+    latestLocations.clear();
+  });
+
   await bus.subscribe('order-events', 'geofence', async (event, _key, delivery) => {
     if (event.type === 'OrderAssigned') {
       ordersByDriver.set(event.driverId, {

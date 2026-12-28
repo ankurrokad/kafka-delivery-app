@@ -5,7 +5,8 @@
 A live delivery tracking demo, built to learn Kafka. Simulated drivers pick up orders across
 the Greater Toronto Area and deliver them, while a map shows their positions, ETAs and "nearby" messages.
 
-This is **step 2**: the services talk through Kafka. They still run in one Node.js process.
+The services talk through Kafka. They can run together in one Node.js process or each in its own, and
+ETA and geofence can run as more than one copy.
 
 ![Map with drivers, restaurants, customers and a list of active deliveries](docs/screenshot.jpg)
 
@@ -24,7 +25,8 @@ npm run dev
 
 Open <http://localhost:3000>. The server listens on `127.0.0.1` only, and the browser needs
 internet access to load the basemap. Press `Ctrl+C` to stop. `npm run dev` uses nodemon to restart the server when a file in `src/`
-changes; a restart clears all orders and routes, and open pages reconnect on their own.
+changes; orders and routes are rebuilt from Kafka (with `BUS=memory` they are lost), and open pages
+reconnect on their own.
 
 ### Configuration
 
@@ -45,6 +47,58 @@ Drivers travel in straight lines. The customer is 0.6 to 40 km from the restaura
 its own speed so that a delivery takes about 3 to 6 minutes, longer for longer trips. Long trips are
 therefore much faster than real traffic.
 
+## Running each service on its own
+
+`npm run dev` runs everything in one process. To run the services as separate processes instead, stop
+it and use one terminal for each:
+
+```sh
+npm run dev:simulator
+npm run dev:eta
+npm run dev:geofence
+npm run dev:history    # route API on http://localhost:3001
+npm run dev:web        # the map on http://localhost:3000, which asks history for routes
+```
+
+They need Kafka (`BUS=memory` works only with `npm run dev`). Each re-reads its topics on start, so it
+can take a minute or more to report that it is running.
+
+### Running more than one copy
+
+ETA and geofence can run as several copies: start `npm run dev:eta` or `npm run dev:geofence` again in
+another terminal. The copies of a service share the topics' 3 partitions, so at most 3 of them have
+work. Whenever a copy joins or leaves, each one clears its state, replays the partitions it now has and
+logs them:
+
+```
+Group "eta" rebuilding from driver-locations:0, driver-locations:1, order-events:0, order-events:1
+```
+
+Run one copy of the others:
+
+- **Simulator.** Every copy would move the same drivers.
+- **History and web.** Each copy would have only its share of the events. A second one on the same
+  machine also needs its own port (`HISTORY_PORT` or `PORT`).
+
+## Copying events to Postgres
+
+`docker compose up -d` also starts Postgres and [Kafka Connect](https://kafka.apache.org/documentation/#connect).
+After `npm run topics`, register the connector once. In PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Put -Uri http://localhost:8083/connectors/postgres-sink/config -ContentType application/json -InFile connect/postgres-sink.json
+```
+
+Connect then copies `order-events` and `driver-locations` into the `events` table. `notifications` is
+not copied. To check the connector and count the saved events:
+
+```sh
+curl http://localhost:8083/connectors/postgres-sink/status
+docker compose exec postgres psql -U delivery -c "SELECT topic, count(*) FROM events GROUP BY topic"
+```
+
+The `orders` and `driver_locations` views in [`db/init.sql`](db/init.sql) are there for queries.
+
 ## Architecture
 
 ```mermaid
@@ -60,7 +114,8 @@ flowchart LR
   hist -->|HTTP| browser
 ```
 
-`src/main.ts` creates the bus and passes it to each service. Services never import each other.
+`src/main.ts` creates the bus and passes it to each service; the files in `src/apps/` do the same for
+one service each. Services never import each other.
 
 | Service | Reads | Does |
 |---|---|---|
@@ -84,9 +139,12 @@ Every event has `eventId`, `type` and `occurredAt` (ISO 8601). The full shapes a
 ### Bus rules
 
 The [Kafka bus](src/bus/kafka-bus.ts) runs one consumer group per service. Events stay in Kafka, and
-on start every group replays each topic from the
-beginning to rebuild its state. Events before the group's saved offset are marked as replayed, so
-that nothing is published twice. Ordering holds within a partition only, and an event can be delivered more than once.
+on start each copy replays the partitions it is given from the beginning to rebuild its state. ETA and
+geofence do this again after every reassignment. Events before the group's saved offset are marked as
+replayed, so that they are not published again. The range assignor gives a copy the same partition
+numbers of `driver-locations` and `order-events`; both are keyed by `driverId` and have 3 partitions,
+so a driver's locations and orders reach the same copy. Ordering holds within a partition only, and an
+event can be delivered more than once.
 
 The [in-memory bus](src/bus/in-memory-bus.ts) follows these rules:
 
@@ -118,13 +176,14 @@ npm run typecheck
 
 ```
 src/
-  bus/        EventBus interface and in-memory implementation
+  apps/       entry files for running one service each
+  bus/        EventBus interface, Kafka and in-memory implementations
   events/     event types and factory
   services/   simulator, live-map, eta, geofence, history
   area.ts     outline of the delivery area
   geo.ts      distance and speed
   server.ts   HTTP and WebSocket
-  main.ts     wiring
+  main.ts     runs every service in one process
 public/       map page (plain HTML, CSS and JavaScript)
 test/
 ```
@@ -135,12 +194,11 @@ Deliveries cover the Greater Toronto Area, on land only. To change the area, edi
 ## Known gaps
 
 - **Redelivery.** Geofence can notify twice, and History can store duplicate points.
-- **Restarts.** State is rebuilt by replaying every topic from the beginning, so startup gets slower
-  as the topics grow.
+- **Replays.** State is rebuilt by replaying from the beginning, so startup, and for ETA and geofence
+  every reassignment, gets slower as the topics grow.
 - **Ordering.** Nothing orders one topic against another, so a location can arrive before the order
   it belongs to.
-- **Scaling.** With several instances of a service, a driver's locations and that driver's order
-  events may reach different instances.
+- **Scaling.** Only ETA and geofence can run as more than one copy.
 
 ## Credits
 

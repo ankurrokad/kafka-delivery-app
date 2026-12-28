@@ -1,0 +1,20 @@
+{
+  "connector.class": "io.aiven.connect.jdbc.JdbcSinkConnector",
+  "tasks.max": "3",
+  "topics": "order-events,driver-locations",
+
+  "connection.url": "jdbc:postgresql://postgres:5432/delivery?stringtype=unspecified",
+  "connection.user": "delivery",
+  "connection.password": "delivery",
+
+  "table.name.format": "events",
+  "insert.mode": "insert",
+  "pk.mode": "none",
+  "auto.create": "false",
+
+  "transforms": "wrap,addTopic",
+  "transforms.wrap.type": "org.apache.kafka.connect.transforms.HoistField$Value",
+  "transforms.wrap.field": "event",
+  "transforms.addTopic.type": "org.apache.kafka.connect.transforms.InsertField$Value",
+  "transforms.addTopic.topic.field": "topic"
+}

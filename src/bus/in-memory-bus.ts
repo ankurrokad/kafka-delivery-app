@@ -45,6 +45,9 @@ export class InMemoryBus implements EventBus {
     this.topics.set(topic, groups);
   }
 
+  /** One process owns everything, so nothing is ever reassigned. */
+  onReassign(): void {}
+
   async start(): Promise<void> {}
 
   async close(): Promise<void> {

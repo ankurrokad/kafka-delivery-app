@@ -1,22 +1,13 @@
 import { InMemoryBus } from "./bus/in-memory-bus.js";
 import { KafkaBus } from "./bus/kafka-bus.js";
 import type { EventBus } from "./bus/types.js";
+import { positiveInteger } from "./config.js";
 import { buildServer } from "./server.js";
 import { startEta } from "./services/eta.js";
 import { startGeofence } from "./services/geofence.js";
 import { startHistory } from "./services/history.js";
 import { startLiveMap } from "./services/live-map.js";
 import { createSimulator } from "./services/simulator.js";
-
-function positiveInteger(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined || raw === "") return fallback;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${name} must be a positive integer, got "${raw}"`);
-  }
-  return value;
-}
 
 function createBus(): EventBus {
   const kind = process.env.BUS || "kafka";

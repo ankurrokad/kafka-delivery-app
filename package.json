@@ -8,6 +8,11 @@
   },
   "scripts": {
     "dev": "nodemon --watch src --ext ts --exec \"tsx src/main.ts\"",
+    "dev:simulator": "nodemon --watch src --ext ts --exec \"tsx src/apps/simulator.ts\"",
+    "dev:eta": "nodemon --watch src --ext ts --exec \"tsx src/apps/eta.ts\"",
+    "dev:geofence": "nodemon --watch src --ext ts --exec \"tsx src/apps/geofence.ts\"",
+    "dev:history": "nodemon --watch src --ext ts --exec \"tsx src/apps/history.ts\"",
+    "dev:web": "nodemon --watch src --ext ts --exec \"tsx src/apps/web.ts\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "topics": "tsx src/bus/create-topics.ts"

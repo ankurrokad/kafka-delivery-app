@@ -30,6 +30,8 @@ export async function startEta(bus: EventBus): Promise<void> {
     );
   }
 
+  bus.onReassign('eta', () => ordersByDriver.clear());
+
   await bus.subscribe('order-events', 'eta', async (event) => {
     if (event.type === 'OrderAssigned') {
       const { orderId, restaurant, customer, speedKmh } = event;
